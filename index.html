@@ -19,7 +19,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 button:disabled{cursor:not-allowed}
 :focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:8px}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
-.can{display:block;width:100%;height:auto;overflow:visible}
+.can{display:block;width:100%;height:auto;aspect-ratio:60/112;pointer-events:none;-webkit-touch-callout:none}
 
 .btn{border-radius:999px;padding:.6em 1.5em;font-weight:900;background:var(--cream);color:var(--lacquer);
   box-shadow:0 4px 0 #c9a977;transition:transform .1s,box-shadow .1s,filter .15s}
@@ -131,12 +131,12 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 .log h3{margin:0 0 2px;font-size:1.05rem}
 .log p{margin:0 0 8px;font-size:.88rem;line-height:1.5}
 .log ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.log li button{width:100%;display:flex;align-items:center;gap:6px;background:#fff;border-radius:10px;padding:5px 7px;text-align:left}
-.log li button:hover:not(:disabled){background:#ffe9ae}
+.log li button{width:100%;display:flex;align-items:center;gap:6px;background:linear-gradient(#f7568f,#c9275f);color:#fff;border-radius:10px;padding:5px 7px;text-align:left}
+.log li button:hover:not(:disabled){box-shadow:0 0 0 3px var(--gold)}
 .log .no{font-size:.8rem;font-weight:700;width:1.5em;flex:none}
 .log .minis{flex:1;display:grid;grid-template-columns:repeat(var(--n),minmax(0,34px));gap:3px}
-.log .hit{flex:none;min-width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:var(--red);color:#fff}
-.log .hit.zero{background:#7b6a63}
+.log .hit{flex:none;min-width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:var(--gold);color:var(--lacquer)}
+.log .hit.zero{background:#fff}
 .drag{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-50%) rotate(-6deg) scale(1.08);filter:drop-shadow(0 12px 8px #0007)}
 
 @media(max-width:1000px){
@@ -163,11 +163,6 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-  <clipPath id="cb"><path d="M6 15Q6 11 10 8H50Q54 11 54 15V98Q54 104 48 108H12Q6 104 6 98Z"/></clipPath>
-  <linearGradient id="sh"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset=".14" stop-color="#fff" stop-opacity=".1"/><stop offset=".24" stop-color="#fff" stop-opacity=".6"/><stop offset=".34" stop-color="#fff" stop-opacity=".04"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
-  <linearGradient id="me"><stop offset="0" stop-color="#8b959c"/><stop offset=".3" stop-color="#fff"/><stop offset=".6" stop-color="#b9c2c8"/><stop offset="1" stop-color="#76808a"/></linearGradient>
-</defs></svg>
 
 <main id="home">
   <h1 id="title" aria-label="Guess Drink"></h1>
@@ -181,6 +176,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
     <div class="caps" id="caps"></div>
     <div class="go"><span id="pick"></span><button class="btn gold" id="start">開始遊戲</button></div>
   </div>
+  <small>版本 4</small>
 </main>
 
 <main id="game" hidden>
@@ -247,7 +243,19 @@ const DRINKS = [
    art:'<path d="M36 14L15 40H28L22 58L46 32H33Z" fill="#c8102e" stroke="#fff" stroke-width="2"/>'},
 ];
 
+/* 每罐是一張獨立完整的圖片（漸層與裁切都包在圖內），各處共用同一張，避免不同瀏覽器畫出不同結果 */
+const CAN_DEFS = `<defs>
+  <clipPath id="cb"><path d="M6 15Q6 11 10 8H50Q54 11 54 15V98Q54 104 48 108H12Q6 104 6 98Z"/></clipPath>
+  <linearGradient id="sh"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset=".14" stop-color="#fff" stop-opacity=".1"/><stop offset=".24" stop-color="#fff" stop-opacity=".6"/><stop offset=".34" stop-color="#fff" stop-opacity=".04"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
+  <linearGradient id="me"><stop offset="0" stop-color="#8b959c"/><stop offset=".3" stop-color="#fff"/><stop offset=".6" stop-color="#b9c2c8"/><stop offset="1" stop-color="#76808a"/></linearGradient>
+</defs>`;
+const canCache = new Map();
 function canSVG(d, o = {}) {
+  const key = d.name + (o.letter || '');
+  if (!canCache.has(key)) canCache.set(key, `<img class="can" alt="" draggable="false" width="60" height="112" src="data:image/svg+xml,${encodeURIComponent(drawCan(d, o))}">`);
+  return canCache.get(key);
+}
+function drawCan(d, o) {
   let text;
   if (o.letter) text = `<text x="30" y="77" font-size="46" fill="${d.fg}" stroke="${d.st}" stroke-width="5">${o.letter}</text>`;
   else {
@@ -255,7 +263,7 @@ function canSVG(d, o = {}) {
     const y = d.t.length === 1 ? [86] : [77, 97];
     text = d.t.map((r, i) => `<text x="30" y="${y[i]}" font-size="${size(r)}" fill="${d.fg}" stroke="${d.st}" stroke-width="2.6">${r}</text>`).join('');
   }
-  return `<svg class="can" viewBox="0 0 60 112" aria-hidden="true">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="448" viewBox="0 0 60 112">${CAN_DEFS}
   <path d="M10 103H50L47 110H13Z" fill="url(#me)"/>
   <g clip-path="url(#cb)"><rect width="60" height="112" fill="${d.bg}"/>${o.letter ? '' : d.art}
   <g font-family="Microsoft JhengHei UI,Microsoft JhengHei,PingFang TC,Noto Sans TC,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round">${text}</g>
