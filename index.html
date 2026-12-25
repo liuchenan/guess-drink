@@ -294,9 +294,28 @@ try {
 } catch {}
 const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch {} };
 
+/* 進行中的關卡：每次變動就存，重新整理後可接著玩 */
+const PLAYING = 'guessdrink.playing';
+function saveGame() {
+  const {secret, ans, log, hints, end} = G;
+  try { localStorage.setItem(PLAYING, JSON.stringify({diff, level, secret, ans, log, hints, end})); } catch {}
+}
+const dropGame = () => { try { localStorage.removeItem(PLAYING); } catch {} };
+function loadGame() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PLAYING)), key = a => [...a].sort((x, y) => x - y).join();
+    const same = a => a.length === p.level + 1 && key(a) === key(p.secret);
+    if (p && DIFF[p.diff] && p.level >= 1 && p.level <= LEVELS && new Set(p.secret).size === p.level + 1 && p.secret.every(id => DRINKS[id]) &&
+      same(p.ans) && p.log.every(g => same(g.a) && g.hit >= 0) && p.hints.every(i => i in p.secret) && Number.isFinite(p.end)) return p;
+  } catch {}
+  return null;
+}
+
 /* ===== 音效（即時合成，不需音檔） ===== */
-let ac, master;
+let ac, master, touched = false;   // 瀏覽器規定要先有操作才能出聲
+['pointerdown', 'keydown', 'click'].forEach(t => addEventListener(t, () => { touched = true; }, true));
 function audio() {
+  if (!touched) return false;
   if (!ac) {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return false;
@@ -374,7 +393,7 @@ function drawHome() {
   $('pick').textContent = `第 ${level} 關，${level + 1} 罐飲料`;
 }
 function goHome(l) {
-  endGame(); $('game').hidden = true; $('home').hidden = false;
+  endGame(); dropGame(); $('game').hidden = true; $('home').hidden = false;
   level = l || save.unlocked[diff]; drawHome();
 }
 $('diffs').onclick = e => {
@@ -393,10 +412,11 @@ let G = null, tickId = 0, waitId = 0;
 
 function endGame() { clearInterval(tickId); clearTimeout(waitId); stopDrag(); G = null; }
 
-function startLevel(l) {
+function startLevel(l, old) {
   endGame(); level = l; bits = [];
   const n = l + 1, set = shuffle(DRINKS.keys()).slice(0, n), D = DIFF[diff];
   G = {n, secret:shuffle(set), ans:shuffle(set), log:[], hints:[], sel:-1, busy:false, over:false, end:D.secs ? Date.now() + D.secs * 1000 : 0, last:null};
+  if (old) for (const k of ['secret', 'ans', 'log', 'hints', 'end']) G[k] = old[k];
   $('home').hidden = true; $('game').hidden = false; scrollTo(0, 0);
   $('game').style.setProperty('--n', n); $('game').style.setProperty('--m', n > 6 ? Math.ceil(n / 2) : n);
   $('lvl').textContent = `第 ${l} 關，${n} 罐`;
@@ -406,10 +426,18 @@ function startLevel(l) {
   $('call').innerHTML = `<span>布幕後面有 ${n} 罐飲料</span><span>猜猜看怎麼排？</span>`;
   $('result').hidden = true;
   $('timer').hidden = !D.secs; $('timer').classList.remove('hurry');
-  if (D.secs) { G.last = D.secs; showTime(D.secs); tickId = setInterval(tick, 100); }
   say('拖曳飲料，或點兩罐來交換位置，排好就按「比對」。');
+  if (old && old.log.length) {
+    const hit = old.log.at(-1).hit;
+    if (hit === n) return finish(true);
+    if (old.log.length >= D.tries) return finish(false, `${D.tries} 次都用完了！`);
+    showHit(hit);
+  }
+  if (old) say('歡迎回來，接著上次的進度繼續。');
   draw(); drawLog();
+  if (D.secs) { tickId = setInterval(tick, 100); tick(); }
 }
+const showHit = hit => { $('call').innerHTML = `<strong class="boom">${hit}</strong><span>罐位置正確，共 ${G.n} 罐</span>`; };
 const say = t => { $('msg').textContent = t; };
 const showTime = s => { $('timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 function tick() {
@@ -424,6 +452,7 @@ function tick() {
 
 const piece = (id, i, fresh) => `<button class="piece${G.sel === i ? ' sel' : ''}${fresh === id ? ' new' : ''}" data-id="${id}" aria-label="${DRINKS[id].name}，第 ${i + 1} 格" title="${DRINKS[id].name}">${canSVG(DRINKS[id])}</button>`;
 function draw(fresh) {
+  if (!G.over) saveGame();
   const key = document.activeElement?.dataset?.id;
   $('answer').innerHTML = G.ans.map((id, i) => {
     const known = G.hints.includes(i) ? DRINKS[G.secret[i]] : null;
@@ -524,14 +553,14 @@ $('check').onclick = () => {
     drawLog();
     if (hit === G.n) return finish(true);
     if (G.log.length >= DIFF[diff].tries) return finish(false, '10 次都用完了！');
-    $('call').innerHTML = `<strong class="boom">${hit}</strong><span>罐位置正確，共 ${G.n} 罐</span>`;
+    showHit(hit);
     hit ? play('hits', hit) : play('zero');
     say(hit ? `有 ${hit} 罐放對了，是哪幾罐呢？` : '全部都不對，這也是很好的線索！'); draw();
   }, 850);
 };
 
 function finish(win, why) {
-  G.over = true; clearInterval(tickId); stopDrag(); draw(); drawLog();
+  G.over = true; dropGame(); clearInterval(tickId); stopDrag(); draw(); drawLog();
   $('secret').innerHTML = G.secret.map((id, i) => `<div class="mys" style="--i:${i}">${canSVG(DRINKS[id])}</div>`).join('');
   $('stage').classList.add('open'); play('open');
   const last = level === LEVELS, used = G.log.length;
@@ -561,7 +590,9 @@ $('quit').onclick = () => { play('click'); goHome(level); };
 const drawMute = () => { $('mute').textContent = save.muted ? '音效：關' : '音效：開'; };
 $('mute').onclick = () => { save.muted = !save.muted; persist(); drawMute(); play('click'); };
 
-drawMute(); goHome();
+drawMute();
+const old = loadGame();
+if (old) { diff = old.diff; startLevel(old.level, old); } else goHome();
 })();
 </script>
 </body>
