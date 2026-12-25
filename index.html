@@ -56,7 +56,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 .go .btn{font-size:1.3rem}
 
 /* ---------- 遊戲 ---------- */
-#game{max-width:1260px;margin:auto;padding:10px 14px 14px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px 16px;align-items:start}
+#game{max-width:1260px;margin:auto;padding:10px 14px 14px;display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:10px 16px;align-items:start}
 .bar{grid-column:1/-1;display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;background:var(--lacquer);border-radius:14px;padding:7px 14px;border-bottom:3px solid var(--gold)}
 .bar h2{margin:0;font-size:1.25rem}
 .tag{padding:2px 12px;border-radius:99px;font-weight:900;color:#fff}
@@ -74,8 +74,9 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 .zone{container-type:inline-size;border-radius:18px;padding:10px 14px;position:relative}
 .row{--cols:var(--n);--cw:min(84px,12.5vh,calc((100cqi - (var(--cols) - 1)*8px)/var(--cols)));
   display:grid;grid-template-columns:repeat(var(--cols),var(--cw));gap:8px;justify-content:center}
-@container (max-width:540px){.row{--cols:var(--m);--cw:min(58px,10vh,calc((100cqi - (var(--cols) - 1)*8px)/var(--cols)))}
-  #secret{--cols:var(--n);gap:4px;min-height:86px;align-items:end;--cw:min(46px,calc((100cqi - (var(--cols) - 1)*4px)/var(--cols)))}}
+@media(max-width:576px){
+  .row{--cols:var(--m);--cw:min(58px,10vh,calc((100cqi - (var(--cols) - 1)*8px)/var(--cols)))}
+  #secret{gap:4px 14px;min-height:86px;align-items:end;--cw:40px}}
 
 .stage{background:#170309;border:4px solid var(--gold);overflow:hidden;padding:34px 14px 12px;box-shadow:0 8px 24px #0007}
 .stage::after{content:"";position:absolute;left:0;right:0;bottom:0;height:12px;background:linear-gradient(#a86a24,#5a3208)}
@@ -133,14 +134,16 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 .log li button{width:100%;display:flex;align-items:center;gap:6px;background:#fff;border-radius:10px;padding:5px 7px;text-align:left}
 .log li button:hover:not(:disabled){background:#ffe9ae}
 .log .no{font-size:.8rem;font-weight:700;width:1.5em;flex:none}
-.log .minis{flex:1;display:grid;grid-template-columns:repeat(var(--n),minmax(0,24px));gap:2px}
+.log .minis{flex:1;display:grid;grid-template-columns:repeat(var(--n),minmax(0,34px));gap:3px}
 .log .hit{flex:none;min-width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:var(--red);color:#fff}
 .log .hit.zero{background:#7b6a63}
 .drag{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-50%) rotate(-6deg) scale(1.08);filter:drop-shadow(0 12px 8px #0007)}
 
-@media(max-width:860px){
+@media(max-width:1000px){
   #game{grid-template-columns:minmax(0,1fr);padding:8px}
   .log{max-height:none}
+}
+@media(max-width:860px){
   .bar{padding:6px 10px;gap:5px 10px}.bar h2{font-size:1.1rem}
   #timer{font-size:1.25rem}
   .zone{padding:8px 10px}.stage{padding:32px 10px 12px}
@@ -151,6 +154,10 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
   .diffs{grid-template-columns:1fr}
   .diff b{display:inline;margin-right:8px}
   .diff small{display:inline}
+}
+@media(max-width:576px){
+  .log .minis{grid-template-columns:repeat(var(--m),minmax(0,42px));gap:6px 8px;justify-content:center}
+  .log li button{padding:8px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -214,7 +221,7 @@ const DIFF = {
 };
 
 /* ===== 飲料（圖案為自行繪製的示意罐） =====
-   bg 罐身底色 / fg 文字色 / st 文字描邊 / t 罐上文字 / s 小圖用單字 / art 圖案 */
+   bg 罐身底色 / fg 文字色 / st 文字描邊 / t 罐上文字 / s 提示標記用單字 / art 圖案 */
 const DRINKS = [
   {name:'可口可樂', bg:'#e0101f', fg:'#fff', st:'#9c0713', t:['可口','可樂'], s:'可',
    art:'<path d="M0 44C16 22 32 58 60 30V41C34 68 18 34 0 56Z" fill="#fff"/><circle cx="18" cy="26" r="2.5" fill="#ff8a8f"/><circle cx="26" cy="21" r="1.8" fill="#ff8a8f"/><circle cx="42" cy="58" r="2" fill="#ff8a8f"/>'},
@@ -243,7 +250,6 @@ const DRINKS = [
 function canSVG(d, o = {}) {
   let text;
   if (o.letter) text = `<text x="30" y="77" font-size="46" fill="${d.fg}" stroke="${d.st}" stroke-width="5">${o.letter}</text>`;
-  else if (o.mini) text = `<text x="30" y="75" font-size="42" fill="${d.fg}" stroke="${d.st}" stroke-width="5">${d.s}</text>`;
   else {
     const size = r => r.length === 3 ? 15 : d.t.length === 1 ? 22 : 19;
     const y = d.t.length === 1 ? [86] : [77, 97];
@@ -251,7 +257,7 @@ function canSVG(d, o = {}) {
   }
   return `<svg class="can" viewBox="0 0 60 112" aria-hidden="true">
   <path d="M10 103H50L47 110H13Z" fill="url(#me)"/>
-  <g clip-path="url(#cb)"><rect width="60" height="112" fill="${d.bg}"/>${o.mini || o.letter ? '' : d.art}
+  <g clip-path="url(#cb)"><rect width="60" height="112" fill="${d.bg}"/>${o.letter ? '' : d.art}
   <g font-family="Microsoft JhengHei UI,Microsoft JhengHei,PingFang TC,Noto Sans TC,sans-serif" font-weight="900" text-anchor="middle" paint-order="stroke" stroke-linejoin="round">${text}</g>
   <rect width="60" height="112" fill="url(#sh)"/></g>
   <ellipse cx="30" cy="8.5" rx="20.5" ry="4.6" fill="url(#me)" stroke="#69737b" stroke-width=".8"/><ellipse cx="30" cy="8.5" rx="16" ry="2.8" fill="#8d979e"/><ellipse cx="32" cy="8.2" rx="6" ry="1.5" fill="#eef2f4"/></svg>`;
@@ -433,7 +439,7 @@ function draw(fresh) {
 }
 function drawLog() {
   $('logTip').textContent = G.log.length ? '點一下可以把那次的排法放回答案區。' : '比對後會記在這裡，方便你推理。';
-  $('log').innerHTML = G.log.map((g, i) => `<li><button data-g="${i}" aria-label="第 ${i + 1} 次：${g.a.map(x => DRINKS[x].name).join('、')}，對 ${g.hit} 罐" ${G.over ? 'disabled' : ''}><span class="no">${i + 1}</span><span class="minis">${g.a.map(id => canSVG(DRINKS[id], {mini:true})).join('')}</span><span class="hit${g.hit ? '' : ' zero'}">${g.hit}</span></button></li>`).reverse().join('');
+  $('log').innerHTML = G.log.map((g, i) => `<li><button data-g="${i}" aria-label="第 ${i + 1} 次：${g.a.map(x => DRINKS[x].name).join('、')}，對 ${g.hit} 罐" ${G.over ? 'disabled' : ''}><span class="no">${i + 1}</span><span class="minis">${g.a.map(id => canSVG(DRINKS[id])).join('')}</span><span class="hit${g.hit ? '' : ' zero'}">${g.hit}</span></button></li>`).reverse().join('');
 }
 
 /* 把飲料移到某一格，和那格原本的飲料交換 */
