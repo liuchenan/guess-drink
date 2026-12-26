@@ -76,7 +76,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
   display:grid;grid-template-columns:repeat(var(--cols),var(--cw));gap:8px;justify-content:center}
 @media(max-width:576px){
   .row{--cols:var(--m);--cw:min(58px,10vh,calc((100cqi - (var(--cols) - 1)*8px)/var(--cols)))}
-  #secret{gap:4px 14px;min-height:86px;align-items:end;--cw:40px}}
+  #secret{gap:4px 14px;min-height:114px;align-items:end;--cw:40px}}
 
 .stage{background:#170309;border:4px solid var(--gold);overflow:hidden;padding:34px 14px 12px;box-shadow:0 8px 24px #0007}
 .stage::after{content:"";position:absolute;left:0;right:0;bottom:0;height:12px;background:linear-gradient(#a86a24,#5a3208)}
@@ -86,11 +86,14 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
   background:linear-gradient(#0000 60%,#0006),repeating-linear-gradient(90deg,#7d0a1c 0 6px,#c4172e 16px,#e8394c 22px,#c4172e 28px,#7d0a1c 38px)}
 .curtain.l{left:0;transform-origin:left}.curtain.r{right:0;transform-origin:right}
 .open .curtain{transform:scaleX(.045)}
-.call{position:absolute;inset:26px 0 0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+.call{position:absolute;inset:26px 0 12px;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
   font-weight:900;text-shadow:0 2px 0 #5c0615,0 0 14px #5c0615;transition:opacity .3s;pointer-events:none}
 .open .call{opacity:0}
 .call strong{font-size:clamp(3.4rem,11vh,5.6rem);line-height:.95;color:var(--gold);text-shadow:0 4px 0 #8d4a05,0 0 26px #ffc93caa}
 .call span{font-size:1.15rem}
+.call .record{margin-top:3px;padding:1px 16px;border-radius:99px;background:var(--gold);color:var(--lacquer);font-size:1.05rem;text-shadow:none;border:2px solid #fff;animation:boom .5s .25s cubic-bezier(.3,1.7,.5,1) both}
+.gift{animation:gift .4s 4 alternate}
+@keyframes gift{to{transform:scale(1.12);box-shadow:0 4px 0 #11678f,0 0 22px #fff}}
 .boom{animation:boom .45s cubic-bezier(.3,1.7,.5,1)}
 @keyframes boom{from{transform:scale(.2)}}
 .shake{animation:shake .12s 7 alternate}
@@ -166,6 +169,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
   .diff small{display:inline}
 }
 @media(max-width:576px){
+  .call strong{font-size:3.5rem}
   .log .minis{grid-template-columns:repeat(var(--m),minmax(0,42px));gap:6px 8px;justify-content:center}
   .log li button{padding:8px}
 }
@@ -177,7 +181,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 <main id="home">
   <h1 id="title" aria-label="Guess Drink"></h1>
   <div class="panel">
-    <p class="lead">布幕後面藏著一排飲料。同一批飲料已經幫你擺在答案區，交換位置排出相同順序，每次比對都會告訴你有幾罐放對位置。卡關時，每關可以用一次提示，揭開一罐的位置。覺得某罐放對了，可以按它下方的「標記」做筆記。</p>
+    <p class="lead">布幕後面藏著一排飲料。同一批飲料已經幫你擺在答案區，交換位置排出相同順序，每次比對都會告訴你有幾罐放對位置。卡關時可以用提示揭開一罐的位置，每關有一次。靠自己猜對的罐數破紀錄，還能再得提示，每關最多多得兩次。覺得某罐放對了，可以按它下方的「標記」做筆記。</p>
     <div class="diffs" id="diffs">
       <button class="diff" data-d="low"><b>低</b><small>不限次數，猜到為止</small></button>
       <button class="diff" data-d="mid"><b>中</b><small>每關只能猜 10 次</small></button>
@@ -186,7 +190,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
     <div class="caps" id="caps"></div>
     <div class="go"><span id="pick"></span><button class="btn gold" id="start">開始遊戲</button></div>
   </div>
-  <small>版本 6</small>
+  <small>版本 7</small>
 </main>
 
 <main id="game" hidden>
@@ -220,6 +224,7 @@ const $ = id => document.getElementById(id);
 /* ===== 可調整的規則 ===== */
 const LEVELS = 9;                       // 第 n 關有 n+1 罐
 const HINTS = 1;                        // 每關提示次數
+const BONUS = 2;                        // 破紀錄最多可多得的提示次數
 const DIFF = {
   low:  {name:'低', color:'#0d7d57', tries:Infinity, secs:0},
   mid:  {name:'中', color:'#b45408', tries:10, secs:0},
@@ -315,8 +320,8 @@ const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); 
 /* 進行中的關卡：每次變動就存，重新整理後可接著玩 */
 const PLAYING = 'guessdrink.playing';
 function saveGame() {
-  const {secret, ans, log, hints, end, notes} = G;
-  try { localStorage.setItem(PLAYING, JSON.stringify({diff, level, secret, ans, log, hints, end, notes})); } catch {}
+  const {secret, ans, log, hints, end, notes, bonus} = G;
+  try { localStorage.setItem(PLAYING, JSON.stringify({diff, level, secret, ans, log, hints, end, notes, bonus})); } catch {}
 }
 const dropGame = () => { try { localStorage.removeItem(PLAYING); } catch {} };
 function loadGame() {
@@ -368,6 +373,7 @@ const SFX = {
   final(){ [523, 523, 523, 698, 880, 784, 698, 784, 880, 1047, 1397].forEach((f, i) => { tone(f, i * .15, .4, 'triangle', .3); tone(f * 1.5, i * .15, .3, 'sine', .12); tone(f / 2, i * .15, .3, 'square', .06); }); },
   lose(){ [440, 415, 370, 294].forEach((f, i) => tone(f, i * .24, .34, 'sawtooth', .14, f * .94)); },
   hint(){ [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, i * .07, .35, 'sine', .22)); hiss(0, .4, 5000, .12); },
+  bonus(at){ [784, 988, 1175, 1568, 1976].forEach((f, i) => { tone(f, at + i * .08, .3, 'triangle', .26); tone(f * 2, at + i * .08, .2, 'sine', .08); }); hiss(at + .3, .5, 6000, .12); },
   tick(){ tone(1100, 0, .05, 'square', .12); },
 };
 const play = (k, ...a) => { try { if (audio()) SFX[k](...a); } catch {} };
@@ -433,8 +439,9 @@ function endGame() { clearInterval(tickId); clearTimeout(waitId); stopDrag(); G 
 function startLevel(l, old) {
   endGame(); level = l; bits = [];
   const n = l + 1, set = shuffle(DRINKS.keys()).slice(0, n), D = DIFF[diff];
-  G = {n, secret:shuffle(set), ans:shuffle(set), log:[], hints:[], notes:Array(n).fill(null), sel:-1, busy:false, over:false, end:D.secs ? Date.now() + D.secs * 1000 : 0, last:null};
+  G = {n, secret:shuffle(set), ans:shuffle(set), log:[], hints:[], bonus:0, notes:Array(n).fill(null), sel:-1, busy:false, over:false, end:D.secs ? Date.now() + D.secs * 1000 : 0, last:null};
   if (old) for (const k of ['secret', 'ans', 'log', 'hints', 'end']) G[k] = old[k];
+  if (Number.isInteger(old?.bonus)) G.bonus = Math.min(BONUS, Math.max(0, old.bonus));
   if (Array.isArray(old?.notes)) G.notes = G.notes.map((_, i) => G.secret.includes(old.notes[i]) ? old.notes[i] : null);
   $('home').hidden = true; $('game').hidden = false; scrollTo(0, 0);
   $('game').style.setProperty('--n', n); $('game').style.setProperty('--m', n > 6 ? Math.ceil(n / 2) : n);
@@ -478,6 +485,12 @@ function tick() {
 }
 
 const piece = (id, i, fresh) => `<button class="piece${G.sel === i ? ' sel' : ''}${fresh === id ? ' new' : ''}" data-id="${id}" aria-label="${DRINKS[id].name}，第 ${i + 1} 格" title="${DRINKS[id].name}">${canSVG(DRINKS[id])}</button>`;
+const hintsLeft = () => Math.min(HINTS + G.bonus - G.hints.length, G.n - G.hints.length);
+/* 破紀錄：總數和「靠自己猜對的」（不算提示揭開的格子）都要比以前每一次多，第一次比對只當基準 */
+function isRecord(hit) {
+  const own = g => g.hit - G.hints.filter(i => g.a[i] === G.secret[i]).length, me = own({a:G.ans, hit});
+  return G.log.length > 0 && G.log.every(g => hit > g.hit && me > own(g));
+}
 /* 眼前的排法要和哪一次比：猜過的和它的前一次比，還沒猜的和最近一次比 */
 function before() {
   const k = guessed();
@@ -509,8 +522,9 @@ function draw(fresh) {
   if (key !== undefined) document.querySelector(`.piece[data-id="${key}"]`)?.focus({preventScroll:true});
   const D = DIFF[diff], idle = !G.busy && !G.over;
   $('check').disabled = !idle; $('check').classList.toggle('ready', idle);
-  const left = HINTS - G.hints.length;
-  $('hint').disabled = !idle || !left; $('hint').textContent = left ? `提示 ${left} 次` : '提示用完';
+  const left = hintsLeft();
+  $('hint').disabled = !idle || !left;
+  if (!G.busy) $('hint').textContent = left ? `提示 ${left} 次` : '提示用完';
   $('tries').innerHTML = D.tries === Infinity ? `已猜 ${G.log.length} 次` :
     '<i></i>'.repeat(D.tries - G.log.length) + '<i class="used"></i>'.repeat(G.log.length) + `<span>&nbsp;剩 ${D.tries - G.log.length} 次</span>`;
 }
@@ -578,7 +592,7 @@ function stopDrag() {
 
 /* 提示：從還沒放對的格子中揭開一格，並直接把那罐放上去 */
 $('hint').onclick = () => {
-  if (locked() || G.hints.length >= HINTS) return;
+  if (locked() || hintsLeft() < 1) return;
   stopDrag();
   const rest = [...G.secret.keys()].filter(i => !G.hints.includes(i)), wrong = rest.filter(i => G.ans[i] !== G.secret[i]);
   const i = shuffle(wrong.length ? wrong : rest)[0], id = G.secret[i], d = DRINKS[id];
@@ -596,6 +610,8 @@ $('check').onclick = () => {
   if (same >= 0) { play('back'); return say(`這個排法第 ${same + 1} 次猜過了，換一種吧（不扣次數）。`); }
   stopDrag();
   const t0 = Date.now(), hit = G.ans.filter((x, i) => x === G.secret[i]).length;
+  const gain = hit < G.n && G.log.length + 1 < DIFF[diff].tries && G.bonus < BONUS && isRecord(hit);
+  if (gain) G.bonus++;
   G.busy = true; G.sel = -1; G.log.push({a:[...G.ans], hit}); draw(); say('比對中…');
   $('call').innerHTML = '<span class="shake">比對中…</span>'; play('roll');
   waitId = setTimeout(() => {
@@ -606,6 +622,11 @@ $('check').onclick = () => {
     hit ? play('hits', hit) : play('zero');
     const prev = G.log.at(-2);
     say(prev ? `和上次比：藍框 ${G.ans.filter((x, i) => x !== prev.a[i]).length} 罐有變動，答對 ${prev.hit} → ${hit}` : hit ? `有 ${hit} 罐放對了，是哪幾罐呢？` : '全部都不對，這也是很好的線索！'); draw();
+    if (gain) {
+      $('call').insertAdjacentHTML('beforeend', '<b class="record">破紀錄！提示 +1</b>');
+      $('hint').classList.add('gift'); setTimeout(() => $('hint').classList.remove('gift'), 1600);
+      play('bonus', hit * .085 + .1); party(40);
+    }
   }, 850);
 };
 
