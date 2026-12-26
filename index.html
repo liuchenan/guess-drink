@@ -99,12 +99,17 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 .open .mys{animation:pop .4s both;animation-delay:calc(.5s + var(--i)*90ms)}
 @keyframes pop{from{transform:translateY(20px) scale(.6);opacity:0}}
 
+:root{--diff:#5ff3ff;--note:#3fe08a}
 .answer{background:linear-gradient(#f7568f,#c9275f);box-shadow:inset 0 0 0 3px #ffd0e0,0 6px 18px #0006}
 .slot{aspect-ratio:60/112;position:relative;border-radius:10px;background:#5b0a2a66;box-shadow:inset 0 0 0 2px #ffffff70;display:grid;place-items:center}
 .slot.hint{box-shadow:inset 0 0 0 3px var(--gold),0 0 14px #ffc93c90}
 .pin{position:absolute;right:-5px;top:-5px;z-index:2;min-width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:.8rem;font-weight:900;
   background:var(--gold);color:var(--lacquer);border:2px solid #fff;pointer-events:none}
 .call .peek{width:min(44px,6.4vh);margin-bottom:6px}
+.slot.moved{outline:3px solid var(--diff);outline-offset:1px}
+.note{display:block;width:100%;min-height:28px;margin-top:7px;padding:0;border-radius:8px;font-size:.82rem;font-weight:900;color:#fff;background:#5b0a2a80;box-shadow:inset 0 0 0 1px #ffffff70}
+.note.on{background:var(--note);color:#04301a;box-shadow:inset 0 0 0 2px #fff}
+.note.away{color:#9dffc8;box-shadow:inset 0 0 0 2px var(--note)}
 .slot.over{background:#ffe27a;box-shadow:inset 0 0 0 4px var(--gold)}
 .piece{padding:0;width:100%;touch-action:none;cursor:grab;transition:transform .13s;border-radius:8px}
 .piece:hover{transform:translateY(-4px)}
@@ -135,6 +140,11 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 .log li button:hover:not(:disabled){box-shadow:0 0 0 3px var(--gold)}
 .log .no{font-size:.8rem;font-weight:700;width:1.5em;flex:none}
 .log .minis{flex:1;display:grid;grid-template-columns:repeat(var(--n),minmax(0,34px));gap:3px}
+.log .m{position:relative;border-radius:5px}
+.log .m.moved{outline:3px solid var(--diff);outline-offset:0}
+.log .m.sure::after{content:"✓";position:absolute;right:-4px;bottom:-3px;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font-size:.7rem;font-weight:900;background:var(--note);color:#04301a;border:1px solid #fff}
+.key{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin:0 4px 0 2px;border:3px solid #0aa5bd}
+.key.k2{border:0;border-radius:50%;background:var(--note);color:#04301a;font-size:.65rem;line-height:14px;text-align:center;font-weight:900}
 .log .hit{flex:none;min-width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:var(--gold);color:var(--lacquer)}
 .log .hit.zero{background:#fff}
 .drag{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-50%) rotate(-6deg) scale(1.08);filter:drop-shadow(0 12px 8px #0007)}
@@ -167,7 +177,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 <main id="home">
   <h1 id="title" aria-label="Guess Drink"></h1>
   <div class="panel">
-    <p class="lead">布幕後面藏著一排飲料。同一批飲料已經幫你擺在答案區，交換位置排出相同順序，每次比對都會告訴你有幾罐放對位置。卡關時，每關可以用一次提示，揭開一罐的位置。</p>
+    <p class="lead">布幕後面藏著一排飲料。同一批飲料已經幫你擺在答案區，交換位置排出相同順序，每次比對都會告訴你有幾罐放對位置。卡關時，每關可以用一次提示，揭開一罐的位置。覺得某罐放對了，可以按它下方的「標記」做筆記。</p>
     <div class="diffs" id="diffs">
       <button class="diff" data-d="low"><b>低</b><small>不限次數，猜到為止</small></button>
       <button class="diff" data-d="mid"><b>中</b><small>每關只能猜 10 次</small></button>
@@ -176,7 +186,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
     <div class="caps" id="caps"></div>
     <div class="go"><span id="pick"></span><button class="btn gold" id="start">開始遊戲</button></div>
   </div>
-  <small>版本 5</small>
+  <small>版本 6</small>
 </main>
 
 <main id="game" hidden>
@@ -305,8 +315,8 @@ const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); 
 /* 進行中的關卡：每次變動就存，重新整理後可接著玩 */
 const PLAYING = 'guessdrink.playing';
 function saveGame() {
-  const {secret, ans, log, hints, end} = G;
-  try { localStorage.setItem(PLAYING, JSON.stringify({diff, level, secret, ans, log, hints, end})); } catch {}
+  const {secret, ans, log, hints, end, notes} = G;
+  try { localStorage.setItem(PLAYING, JSON.stringify({diff, level, secret, ans, log, hints, end, notes})); } catch {}
 }
 const dropGame = () => { try { localStorage.removeItem(PLAYING); } catch {} };
 function loadGame() {
@@ -423,8 +433,9 @@ function endGame() { clearInterval(tickId); clearTimeout(waitId); stopDrag(); G 
 function startLevel(l, old) {
   endGame(); level = l; bits = [];
   const n = l + 1, set = shuffle(DRINKS.keys()).slice(0, n), D = DIFF[diff];
-  G = {n, secret:shuffle(set), ans:shuffle(set), log:[], hints:[], sel:-1, busy:false, over:false, end:D.secs ? Date.now() + D.secs * 1000 : 0, last:null};
+  G = {n, secret:shuffle(set), ans:shuffle(set), log:[], hints:[], notes:Array(n).fill(null), sel:-1, busy:false, over:false, end:D.secs ? Date.now() + D.secs * 1000 : 0, last:null};
   if (old) for (const k of ['secret', 'ans', 'log', 'hints', 'end']) G[k] = old[k];
+  if (Array.isArray(old?.notes)) G.notes = G.notes.map((_, i) => G.secret.includes(old.notes[i]) ? old.notes[i] : null);
   $('home').hidden = true; $('game').hidden = false; scrollTo(0, 0);
   $('game').style.setProperty('--n', n); $('game').style.setProperty('--m', n > 6 ? Math.ceil(n / 2) : n);
   $('lvl').textContent = `第 ${l} 關，${n} 罐`;
@@ -467,14 +478,34 @@ function tick() {
 }
 
 const piece = (id, i, fresh) => `<button class="piece${G.sel === i ? ' sel' : ''}${fresh === id ? ' new' : ''}" data-id="${id}" aria-label="${DRINKS[id].name}，第 ${i + 1} 格" title="${DRINKS[id].name}">${canSVG(DRINKS[id])}</button>`;
+/* 眼前的排法要和哪一次比：猜過的和它的前一次比，還沒猜的和最近一次比 */
+function before() {
+  const k = guessed();
+  return (k < 0 ? G.log.at(-1) : G.log[k - 1])?.a;
+}
+function noteBtn(id, i) {
+  const x = G.notes[i], on = x === id, name = DRINKS[id].name;
+  const label = on ? `取消標記：第 ${i + 1} 格應該是${name}` : `標記第 ${i + 1} 格應該是${name}` + (x === null ? '' : `，目前記的是${DRINKS[x].name}`);
+  return `<button class="note${on ? ' on' : x === null ? '' : ' away'}" data-note="${i}" aria-pressed="${on}" aria-label="${label}" title="${label}" ${G.over ? 'disabled' : ''}>${on ? '✓' : x === null ? '標記' : '✓' + DRINKS[x].s}</button>`;
+}
+/* 筆記：記下「這格應該是這罐」。一格只記一罐，一罐也只記在一格 */
+function toggleNote(i) {
+  const id = G.ans[i], on = G.notes[i] === id;
+  G.notes = G.notes.map(x => x === id ? null : x);
+  G.notes[i] = on ? null : id;
+  play(on ? 'back' : 'pick');
+  say(on ? `取消第 ${i + 1} 格的標記。` : `記下了：第 ${i + 1} 格應該是${DRINKS[id].name}。`);
+  draw(); drawLog();
+}
 function draw(fresh) {
   if (!G.over) saveGame();
   showCall();
-  const key = document.activeElement?.dataset?.id;
+  const key = document.activeElement?.dataset?.id, nkey = document.activeElement?.dataset?.note, ref = G.over ? null : before();
   $('answer').innerHTML = G.ans.map((id, i) => {
     const known = G.hints.includes(i) ? DRINKS[G.secret[i]] : null;
-    return `<div class="slot${known ? ' hint' : ''}" data-slot="${i}">${piece(id, i, fresh)}${known ? `<span class="pin" title="提示：這格是${known.name}">${known.s}</span>` : ''}</div>`;
+    return `<div class="cell"><div class="slot${known ? ' hint' : ''}${ref && ref[i] !== id ? ' moved' : ''}" data-slot="${i}">${piece(id, i, fresh)}${known ? `<span class="pin" title="提示：這格是${known.name}">${known.s}</span>` : ''}</div>${noteBtn(id, i)}</div>`;
   }).join('');
+  if (nkey !== undefined) document.querySelector(`[data-note="${nkey}"]`)?.focus({preventScroll:true});
   if (key !== undefined) document.querySelector(`.piece[data-id="${key}"]`)?.focus({preventScroll:true});
   const D = DIFF[diff], idle = !G.busy && !G.over;
   $('check').disabled = !idle; $('check').classList.toggle('ready', idle);
@@ -484,8 +515,8 @@ function draw(fresh) {
     '<i></i>'.repeat(D.tries - G.log.length) + '<i class="used"></i>'.repeat(G.log.length) + `<span>&nbsp;剩 ${D.tries - G.log.length} 次</span>`;
 }
 function drawLog() {
-  $('logTip').textContent = G.log.length ? '點一下可以把那次的排法放回答案區。' : '比對後會記在這裡，方便你推理。';
-  $('log').innerHTML = G.log.map((g, i) => `<li><button data-g="${i}" aria-label="第 ${i + 1} 次：${g.a.map(x => DRINKS[x].name).join('、')}，對 ${g.hit} 罐" ${G.over ? 'disabled' : ''}><span class="no">${i + 1}</span><span class="minis">${g.a.map(id => canSVG(DRINKS[id])).join('')}</span><span class="hit${g.hit ? '' : ' zero'}">${g.hit}</span></button></li>`).reverse().join('');
+  $('logTip').innerHTML = G.log.length ? '點一下可以把那次的排法放回答案區。<br><i class="key"></i>和前一次不同　<i class="key k2">✓</i>你標記的位置' : '比對後會記在這裡，方便你推理。';
+  $('log').innerHTML = G.log.map((g, i) => `<li><button data-g="${i}" aria-label="第 ${i + 1} 次：${g.a.map(x => DRINKS[x].name).join('、')}，對 ${g.hit} 罐${i ? '，和前一次不同的是第 ' + g.a.flatMap((x, j) => x === G.log[i - 1].a[j] ? [] : [j + 1]).join('、') + ' 格' : ''}" ${G.over ? 'disabled' : ''}><span class="no">${i + 1}</span><span class="minis">${g.a.map((id, j) => `<span class="m${i && G.log[i - 1].a[j] !== id ? ' moved' : ''}${G.notes[j] === id ? ' sure' : ''}">${canSVG(DRINKS[id])}</span>`).join('')}</span><span class="hit${g.hit ? '' : ' zero'}">${g.hit}</span></button></li>`).reverse().join('');
 }
 
 /* 把飲料移到某一格，和那格原本的飲料交換 */
@@ -502,6 +533,8 @@ let drag = null, skipClick = false;
 $('board').addEventListener('click', e => {
   if (skipClick) { skipClick = false; return; }
   if (locked()) return;
+  const note = e.target.closest('.note');
+  if (note) return toggleNote(+note.dataset.note);
   const s = e.target.closest('.slot');
   if (!s) return;
   const i = +s.dataset.slot;
@@ -571,7 +604,8 @@ $('check').onclick = () => {
     if (hit === G.n) return finish(true);
     if (G.log.length >= DIFF[diff].tries) return finish(false, '10 次都用完了！');
     hit ? play('hits', hit) : play('zero');
-    say(hit ? `有 ${hit} 罐放對了，是哪幾罐呢？` : '全部都不對，這也是很好的線索！'); draw();
+    const prev = G.log.at(-2);
+    say(prev ? `和上次比：藍框 ${G.ans.filter((x, i) => x !== prev.a[i]).length} 罐有變動，答對 ${prev.hit} → ${hit}` : hit ? `有 ${hit} 罐放對了，是哪幾罐呢？` : '全部都不對，這也是很好的線索！'); draw();
   }, 850);
 };
 
