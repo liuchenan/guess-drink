@@ -124,6 +124,8 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 #check{font-size:1.2rem;padding:.45em 2em}
 #hint{background:linear-gradient(#aef3ff,#35b7f0);box-shadow:0 4px 0 #11678f}
 #hint:active:not(:disabled){box-shadow:0 0 0 #11678f}
+#giveup{font-size:.95rem;padding:.4em .9em}
+#giveup.arm{background:linear-gradient(#ff8a7a,#e0101f);color:#fff;box-shadow:0 4px 0 #7d0a1c}
 #check.ready{animation:glow 1s infinite alternate}
 @keyframes glow{to{box-shadow:0 5px 0 #a4660a,0 0 24px #ffe27a}}
 #msg{flex:1 1 200px;font-weight:700;font-size:.98rem;color:#fff;text-shadow:0 1px 2px #6d0c31}
@@ -181,7 +183,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
 <main id="home">
   <h1 id="title" aria-label="Guess Drink"></h1>
   <div class="panel">
-    <p class="lead">布幕後面藏著一排飲料。同一批飲料已經幫你擺在答案區，交換位置排出相同順序，每次比對都會告訴你有幾罐放對位置。卡關時可以用提示揭開一罐的位置，每關有一次。靠自己猜對的罐數破紀錄，還能再得提示，每關最多多得兩次。覺得某罐放對了，可以按它下方的「標記」做筆記。</p>
+    <p class="lead">布幕後面藏著一排飲料。同一批飲料已經幫你擺在答案區，交換位置排出相同順序，每次比對都會告訴你有幾罐放對位置。卡關時可以用提示揭開一罐的位置，每關送一次，沒用完的會帶到下一關。靠自己猜對的罐數破紀錄，還能再得提示，每關最多多得兩次。真的猜不出來，也可以投降看答案，再重玩這關。覺得某罐放對了，可以按它下方的「標記」做筆記。</p>
     <div class="diffs" id="diffs">
       <button class="diff" data-d="low"><b>低</b><small>不限次數，猜到為止</small></button>
       <button class="diff" data-d="mid"><b>中</b><small>每關只能猜 10 次</small></button>
@@ -190,7 +192,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
     <div class="caps" id="caps"></div>
     <div class="go"><span id="pick"></span><button class="btn gold" id="start">開始遊戲</button></div>
   </div>
-  <small>版本 7</small>
+  <small>版本 8</small>
 </main>
 
 <main id="game" hidden>
@@ -208,7 +210,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
     <section class="zone answer" aria-label="答案區">
       <div class="row" id="answer"></div>
       <div class="act"><span id="msg" aria-live="polite"></span>
-        <button class="btn" id="hint"></button><button class="btn gold" id="check">比對</button></div>
+        <button class="btn" id="giveup">投降</button><button class="btn" id="hint"></button><button class="btn gold" id="check">比對</button></div>
     </section>
     <section class="zone hand result" id="result" aria-label="結果" hidden></section>
   </div>
@@ -223,7 +225,7 @@ const $ = id => document.getElementById(id);
 
 /* ===== 可調整的規則 ===== */
 const LEVELS = 9;                       // 第 n 關有 n+1 罐
-const HINTS = 1;                        // 每關提示次數
+const HINTS = 1;                        // 每關新增的提示次數（沒用完的會帶到下一關）
 const BONUS = 2;                        // 破紀錄最多可多得的提示次數
 const DIFF = {
   low:  {name:'低', color:'#0d7d57', tries:Infinity, secs:0},
@@ -404,6 +406,8 @@ function step() {
 }
 
 /* ===== 首頁 ===== */
+/* 進入某一關時帶著的提示次數。重來時回到這個數字，所以不能靠重玩刷提示 */
+const stockOf = l => { const x = save.stock?.[diff]?.[l]; return Number.isInteger(x) && x >= 0 ? x : HINTS; };
 let diff = DIFF[save.diff] ? save.diff : 'low', level = 1;
 $('title').innerHTML = ['GUESS', 'DRINK'].map((w, k) => `<span class="word" aria-hidden="true">${[...w].map((c, i) =>
   `<span style="--i:${k * 5 + i}">${canSVG(DRINKS[k * 5 + i], {letter:c})}</span>`).join('')}</span>`).join('');
@@ -414,7 +418,7 @@ function drawHome() {
     const l = i + 1, lock = l > save.unlocked[diff];
     return `<button class="cap" data-l="${l}" ${lock ? 'disabled' : ''} aria-pressed="${l === level}" aria-label="第 ${l} 關${lock ? '，尚未解鎖' : done.includes(l) ? '，已過關' : ''}">${capSVG(done.includes(l) ? '#ffc93c' : '#e8394c')}<span>${l}</span></button>`;
   }).join('');
-  $('pick').textContent = `第 ${level} 關，${level + 1} 罐飲料`;
+  $('pick').textContent = `第 ${level} 關，${level + 1} 罐，提示 ${stockOf(level)} 次`;
 }
 function goHome(l) {
   endGame(); dropGame(); $('game').hidden = true; $('home').hidden = false;
@@ -439,7 +443,7 @@ function endGame() { clearInterval(tickId); clearTimeout(waitId); stopDrag(); G 
 function startLevel(l, old) {
   endGame(); level = l; bits = [];
   const n = l + 1, set = shuffle(DRINKS.keys()).slice(0, n), D = DIFF[diff];
-  G = {n, secret:shuffle(set), ans:shuffle(set), log:[], hints:[], bonus:0, notes:Array(n).fill(null), sel:-1, busy:false, over:false, end:D.secs ? Date.now() + D.secs * 1000 : 0, last:null};
+  G = {n, secret:shuffle(set), ans:shuffle(set), log:[], hints:[], stock:stockOf(l), arm:0, bonus:0, notes:Array(n).fill(null), sel:-1, busy:false, over:false, end:D.secs ? Date.now() + D.secs * 1000 : 0, last:null};
   if (old) for (const k of ['secret', 'ans', 'log', 'hints', 'end']) G[k] = old[k];
   if (Number.isInteger(old?.bonus)) G.bonus = Math.min(BONUS, Math.max(0, old.bonus));
   if (Array.isArray(old?.notes)) G.notes = G.notes.map((_, i) => G.secret.includes(old.notes[i]) ? old.notes[i] : null);
@@ -485,7 +489,8 @@ function tick() {
 }
 
 const piece = (id, i, fresh) => `<button class="piece${G.sel === i ? ' sel' : ''}${fresh === id ? ' new' : ''}" data-id="${id}" aria-label="${DRINKS[id].name}，第 ${i + 1} 格" title="${DRINKS[id].name}">${canSVG(DRINKS[id])}</button>`;
-const hintsLeft = () => Math.min(HINTS + G.bonus - G.hints.length, G.n - G.hints.length);
+const hintsLeft = () => G.stock + G.bonus - G.hints.length;
+const canHint = () => hintsLeft() > 0 && G.hints.length < G.n;
 /* 破紀錄：總數和「靠自己猜對的」（不算提示揭開的格子）都要比以前每一次多，第一次比對只當基準 */
 function isRecord(hit) {
   const own = g => g.hit - G.hints.filter(i => g.a[i] === G.secret[i]).length, me = own({a:G.ans, hit});
@@ -523,7 +528,8 @@ function draw(fresh) {
   const D = DIFF[diff], idle = !G.busy && !G.over;
   $('check').disabled = !idle; $('check').classList.toggle('ready', idle);
   const left = hintsLeft();
-  $('hint').disabled = !idle || !left;
+  $('hint').disabled = !idle || !canHint();
+  $('giveup').disabled = !idle; $('giveup').textContent = G.arm ? '確定投降' : '投降'; $('giveup').classList.toggle('arm', !!G.arm);
   if (!G.busy) $('hint').textContent = left ? `提示 ${left} 次` : '提示用完';
   $('tries').innerHTML = D.tries === Infinity ? `已猜 ${G.log.length} 次` :
     '<i></i>'.repeat(D.tries - G.log.length) + '<i class="used"></i>'.repeat(G.log.length) + `<span>&nbsp;剩 ${D.tries - G.log.length} 次</span>`;
@@ -590,9 +596,20 @@ function stopDrag() {
   document.querySelectorAll('.slot.over').forEach(x => x.classList.remove('over'));
 }
 
+/* 投降：按兩次才算，避免誤觸 */
+function disarm() { if (G?.arm) { clearTimeout(G.arm); G.arm = 0; draw(); } }
+$('giveup').onclick = () => {
+  if (locked()) return;
+  if (G.arm) { clearTimeout(G.arm); G.arm = 0; return finish(false, '投降，看答案！'); }
+  const g = G; G.sel = -1; play('back');
+  G.arm = setTimeout(() => { if (G === g && !G.over) disarm(); }, 5000);
+  say('投降會公開答案，這關要重來。確定的話再按一次。'); draw();
+};
+document.addEventListener('click', e => { if (G?.arm && !e.target.closest('#giveup')) disarm(); }, true);
+
 /* 提示：從還沒放對的格子中揭開一格，並直接把那罐放上去 */
 $('hint').onclick = () => {
-  if (locked() || hintsLeft() < 1) return;
+  if (locked() || !canHint()) return;
   stopDrag();
   const rest = [...G.secret.keys()].filter(i => !G.hints.includes(i)), wrong = rest.filter(i => G.ans[i] !== G.secret[i]);
   const i = shuffle(wrong.length ? wrong : rest)[0], id = G.secret[i], d = DRINKS[id];
@@ -638,13 +655,19 @@ function finish(win, why) {
   let h, p, b = '';
   if (win) {
     save.unlocked[diff] = Math.max(save.unlocked[diff], Math.min(LEVELS, level + 1));
-    save.done[diff] = [...new Set([...(save.done[diff] || []), level])]; persist();
+    save.done[diff] = [...new Set([...(save.done[diff] || []), level])];
+    const keep = hintsLeft();
+    if (!last) {
+      const st = {...save.stock?.[diff]}; st[level + 1] = Math.max(st[level + 1] || 0, keep + HINTS);
+      save.stock = {...save.stock, [diff]:st};
+    }
+    persist();
     h = last ? '九關全破，飲料之神！' : '過關！';
-    p = last ? `難度「${DIFF[diff].name}」完成，最後一關用了 ${used} 次。` : `你用了 ${used} 次猜中全部 ${G.n} 罐。`;
+    p = last ? `難度「${DIFF[diff].name}」完成，最後一關用了 ${used} 次。` : `你用了 ${used} 次猜中全部 ${G.n} 罐。${keep ? `剩下 ${keep} 次提示帶到下一關，加上新的 ${HINTS} 次，` : ''}下一關有 ${stockOf(level + 1)} 次提示。`;
     b = last ? '<button class="btn gold" data-a="home">再挑戰其他難度</button>' : '<button class="btn gold" data-a="next">下一關</button>';
     setTimeout(() => play(last ? 'final' : 'win'), 350); party(last ? 420 : 160);
   } else {
-    h = why; p = '正確答案在布幕後面，再來一次會換一組新的排法。';
+    h = why; p = '正確答案在布幕後面，再來一次會換一組新的排法，提示會恢復成 ' + G.stock + ' 次。';
     b = '<button class="btn gold" data-a="again">再試一次</button>';
     setTimeout(() => play('lose'), 350);
   }
