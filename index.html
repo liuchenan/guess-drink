@@ -176,7 +176,7 @@ h1 .word span{width:min(7.6vw,78px);animation:drop .6s cubic-bezier(.3,1.5,.6,1)
     <div class="caps" id="caps"></div>
     <div class="go"><span id="pick"></span><button class="btn gold" id="start">開始遊戲</button></div>
   </div>
-  <small>版本 4</small>
+  <small>版本 5</small>
 </main>
 
 <main id="game" hidden>
@@ -439,13 +439,21 @@ function startLevel(l, old) {
     const hit = old.log.at(-1).hit;
     if (hit === n) return finish(true);
     if (old.log.length >= D.tries) return finish(false, `${D.tries} 次都用完了！`);
-    showHit(hit);
   }
   if (old) say('歡迎回來，接著上次的進度繼續。');
   draw(); drawLog();
   if (D.secs) { tickId = setInterval(tick, 100); tick(); }
 }
-const showHit = hit => { $('call').innerHTML = `<strong class="boom">${hit}</strong><span>罐位置正確，共 ${G.n} 罐</span>`; };
+/* 大數字永遠對應眼前的排法：猜過就顯示那次的結果，沒猜過就說還沒比對 */
+const guessed = () => G.log.findIndex(g => g.a.every((x, i) => x === G.ans[i]));
+function showCall() {
+  if (G.busy || G.over || !G.log.length) return;
+  const k = guessed(), key = k + '/' + G.log.length;
+  if (G.call === key) return;
+  G.call = key;
+  $('call').innerHTML = k < 0 ? '<span>這個排法還沒比對</span>' :
+    `<strong class="boom">${G.log[k].hit}</strong><span>罐位置正確，共 ${G.n} 罐（第 ${k + 1} 次猜的）</span>`;
+}
 const say = t => { $('msg').textContent = t; };
 const showTime = s => { $('timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 function tick() {
@@ -461,6 +469,7 @@ function tick() {
 const piece = (id, i, fresh) => `<button class="piece${G.sel === i ? ' sel' : ''}${fresh === id ? ' new' : ''}" data-id="${id}" aria-label="${DRINKS[id].name}，第 ${i + 1} 格" title="${DRINKS[id].name}">${canSVG(DRINKS[id])}</button>`;
 function draw(fresh) {
   if (!G.over) saveGame();
+  showCall();
   const key = document.activeElement?.dataset?.id;
   $('answer').innerHTML = G.ans.map((id, i) => {
     const known = G.hints.includes(i) ? DRINKS[G.secret[i]] : null;
@@ -484,7 +493,7 @@ function put(id, slot) {
   const from = G.ans.indexOf(id);
   G.sel = -1;
   if (from === slot) return draw();
-  G.ans[from] = G.ans[slot]; G.ans[slot] = id; play('place');
+  G.ans[from] = G.ans[slot]; G.ans[slot] = id; G.call = null; play('place');
   say('換好了，可以繼續交換，或按「比對」。'); draw(id);
 }
 const locked = () => !G || G.busy || G.over;
@@ -546,11 +555,11 @@ $('hint').onclick = () => {
 };
 $('log').onclick = e => {
   const b = e.target.closest('button'); if (!b || locked()) return;
-  G.ans = [...G.log[+b.dataset.g].a]; G.sel = -1; play('place'); say(`放回第 ${+b.dataset.g + 1} 次的排法。`); draw();
+  G.ans = [...G.log[+b.dataset.g].a]; G.sel = -1; G.call = null; play('place'); say(`放回第 ${+b.dataset.g + 1} 次的排法。`); draw();
 };
 $('check').onclick = () => {
   if (locked()) return;
-  const same = G.log.findIndex(g => g.a.every((x, i) => x === G.ans[i]));
+  const same = guessed();
   if (same >= 0) { play('back'); return say(`這個排法第 ${same + 1} 次猜過了，換一種吧（不扣次數）。`); }
   stopDrag();
   const t0 = Date.now(), hit = G.ans.filter((x, i) => x === G.secret[i]).length;
@@ -561,7 +570,6 @@ $('check').onclick = () => {
     drawLog();
     if (hit === G.n) return finish(true);
     if (G.log.length >= DIFF[diff].tries) return finish(false, '10 次都用完了！');
-    showHit(hit);
     hit ? play('hits', hit) : play('zero');
     say(hit ? `有 ${hit} 罐放對了，是哪幾罐呢？` : '全部都不對，這也是很好的線索！'); draw();
   }, 850);
